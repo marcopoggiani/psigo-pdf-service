@@ -133,7 +133,10 @@ async function downloadPdf(url, referer = "") {
 app.post("/parse", async (req, res) => {
   try {
     // Authentication was checked before JSON parsing by the service middleware.
-    const { url, referer = "", pdf_base64, ocr = "off", startPage = 1, pageLimit = 2, quality = "standard", strictSource } = req.body || {};
+    const { url, referer = "", pdf_base64, ocr = "off", startPage = 1, pageLimit = 2, quality = "standard", strictSource, includeLayout = false } = req.body || {};
+    if (typeof includeLayout !== "boolean") {
+      return res.status(400).json({ok:false,error:"Invalid includeLayout"});
+    }
     if(strictSource!==undefined && strictSource!=="organizer_ecm_training"){
       return res.status(400).json({ok:false,error:"Unsupported strictSource"});
     }
@@ -192,9 +195,8 @@ app.post("/parse", async (req, res) => {
 
     const data = await pdf(downloaded.buffer);
 
-    const embeddedText = (data.text || "")
-      .replace(/\s+/g, " ")
-      .trim();
+    // The OCR module keeps the legacy normalized text independently.
+    const embeddedText = data.text || "";
     const ocrStarted = Date.now();
     const extracted = await ocrPdfIfNeeded(downloaded.buffer, {
       text: embeddedText,
@@ -203,6 +205,7 @@ app.post("/parse", async (req, res) => {
       startPage,
       pageLimit,
       quality,
+      includeLayout,
     });
     if (ocr === "auto" || ocr === "extended" || ocr === "smart" || ocr === "chunk") {
       console.log("[psigo-pdf-service] OCR status:", extracted.ocr.status,
@@ -223,6 +226,7 @@ app.post("/parse", async (req, res) => {
     return res.json({
       ok: true,
       text,
+      ...(includeLayout && typeof extracted.structuredText === "string" ? {structuredText:extracted.structuredText} : {}),
       pages: data.numpages || null,
       info: data.info || null,
       ocr: extracted.ocr,
