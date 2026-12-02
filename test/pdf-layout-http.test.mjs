@@ -39,7 +39,10 @@ test("real /parse HTTP: native PDF and image-only PDF preserve layout without le
  const generated=await fixtures(dir);
  if(!generated){t.skip("Local fixture generator unavailable");return;}
  const {native,image}=generated;
- const direct=await pdfParse(native);
+ // Independently check the document using a dedicated byte array, then
+ // exercise the real HTTP/base64 path with a small PDF (pooled Buffer).
+ assert.ok(native.length<4096,"Native fixture must exercise the small-buffer path");
+ const direct=await pdfParse(Uint8Array.from(native));
  assert.equal(direct.numpages,1);
  assert.match(direct.text,/Modulo 1/);
  const body={pdf_base64:native.toString("base64")};
