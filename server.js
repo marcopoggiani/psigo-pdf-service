@@ -193,7 +193,14 @@ app.post("/parse", async (req, res) => {
         :await downloadPdf(url, referer);
     }
 
-    const data = await pdf(downloaded.buffer);
+    // pdf-parse's legacy PDF.js may read stream.bytes.buffer without its
+    // byteOffset. Small Node Buffers can be views into a larger pooled
+    // allocation. Give the parser an exact byte range; leave the original
+    // buffer intact for OCR and hashing. Avoid copying already exact views.
+    const input=downloaded.buffer;
+    const parserBytes=input.byteOffset===0&&input.byteLength===input.buffer.byteLength
+      ? input : Uint8Array.from(input);
+    const data = await pdf(parserBytes);
 
     // The OCR module keeps the legacy normalized text independently.
     const embeddedText = data.text || "";
