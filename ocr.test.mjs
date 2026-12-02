@@ -26,3 +26,34 @@ test("optional image-only PDF fixture is recognized in Italian", {skip: !process
   assert.match(result.text, /psicologo/i);
   assert.match(result.text, /novembre\s+2026/i);
 });
+
+
+test("opt-in layout preserves original lines without changing legacy text or OCR status", async () => {
+  const text = "Programma didattico\r\nModulo 1: Valutazione clinica\nModulo 2: Discussione di casi clinici\n";
+  const old = await ocrPdfIfNeeded(Buffer.from("%PDF-"), {text,pages:1});
+  const result = await ocrPdfIfNeeded(Buffer.from("%PDF-"), {text,pages:1,includeLayout:true});
+  assert.equal(old.text, text.replace(/\s+/g," ").trim());
+  assert.equal(old.structuredText,undefined);
+  assert.equal(result.text,old.text);
+  assert.equal(result.structuredText,text.trim());
+  assert.equal(result.ocr.status,old.ocr.status);
+});
+test("embedded complete checkpoint preserves layout and all pagination metadata", async () => {
+  const text=("La formazione clinica nei contesti della salute\nData: 20 dicembre 2026\nProgramma\nModulo 1: Valutazione clinica\n").repeat(15);
+  for (const mode of ["auto","extended","smart","chunk"]) {
+    const input={text,pages:2,mode,startPage:1,pageLimit:2};
+    const old=await ocrPdfIfNeeded(Buffer.from("%PDF-"),input);
+    const next=await ocrPdfIfNeeded(Buffer.from("%PDF-"),{...input,includeLayout:true});
+    assert.equal(next.text,old.text);
+    assert.deepEqual(next.ocr,old.ocr);
+    assert.equal(next.structuredText,text.trim());
+    assert.equal(old.structuredText,undefined);
+  }
+});
+test("no invented layout for single-line, oversized, invalid or partial documents", async () => {
+  const pdf=Buffer.from("%PDF-");
+  assert.equal((await ocrPdfIfNeeded(pdf,{text:"Programma senza interruzioni",includeLayout:true})).structuredText,undefined);
+  assert.equal((await ocrPdfIfNeeded(pdf,{text:"a\n".repeat(100000),includeLayout:true})).structuredText,undefined);
+  assert.equal((await ocrPdfIfNeeded(pdf,{text:"titolo\nprogramma",pages:31,mode:"chunk",includeLayout:true})).structuredText,undefined);
+  assert.equal((await ocrPdfIfNeeded(pdf,{text:"titolo\nprogramma",pages:1,mode:"chunk",startPage:2,includeLayout:true})).structuredText,undefined);
+});
