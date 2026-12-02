@@ -87,15 +87,23 @@ function evidenceComplete(fields) {
  * insufficient embedded text. Never claim a partial document is verified.
  * An unsuccessful OCR returns the original pdf-parse text untouched.
  */
-export async function ocrPdfIfNeeded(buffer, { text = "", pages = null, mode = "off", startPage = 1, pageLimit = 2, quality = "standard" } = {}) {
-  const embedded = String(text || "").replace(/\s+/g, " ").trim();
+export async function ocrPdfIfNeeded(buffer, { text = "", pages = null, mode = "off", startPage = 1, pageLimit = 2, quality = "standard", includeLayout = false } = {}) {
+  const rawEmbedded = String(text || "");
+  const embedded = rawEmbedded.replace(/\s+/g, " ").trim();
+  // Opt-in only. A second representation must contain exactly the same
+  // tokens as the legacy field and stay within the existing text budget.
+  const layoutFields = (raw, flat) => includeLayout === true &&
+    raw.length <= MAX_TEXT && /\r?\n/.test(raw) &&
+    raw.replace(/\s+/g, " ").trim() === flat
+      ? {structuredText:raw.trim()} : {};
+  const embeddedLayout = () => layoutFields(rawEmbedded,embedded);
   const pageCount = Number(pages);
   const extended = mode === "extended";
   const smart = mode === "smart";
   const chunk = mode === "chunk";
   const highQuality = chunk && quality === "high";
   if (mode !== "auto" && !extended && !smart && !chunk)
-    return { text: embedded, ocr: { status: "not_requested" } };
+    return { text: embedded, ...embeddedLayout(), ocr: { status: "not_requested" } };
   // Validate requested pagination before starting external OCR binaries.
   if (chunk && (!Number.isInteger(startPage) || startPage < 1 ||
       !Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > MAX_CHUNK_PAGES ||
@@ -111,23 +119,25 @@ export async function ocrPdfIfNeeded(buffer, { text = "", pages = null, mode = "
     return { text: embedded, ocr: { status: "limits_exceeded", pages: pageCount, maxPages } };
   }
   if (embedded.length >= Math.max(140, pageCount * 90) && embedded.length <= MAX_TEXT) {
-    if (chunk) return { text: embedded, ocr: {
+    if (chunk) return { text: embedded, ...embeddedLayout(), ocr: {
       status: "embedded_complete", complete: true,
       pagesTotal: pageCount, pagesProcessed: 0,
       startPage: 1, endPage: pageCount,
       fieldsFound: detectPsychologistEvidence(embedded),
       engine: "pdf-parse", characters: embedded.length,
     }};
-    if (smart) return { text: embedded, ocr: { status: "discovery_embedded_text",
+    if (smart) return { text: embedded, ...embeddedLayout(), ocr: { status: "discovery_embedded_text",
       complete: true, pagesProcessed: 0, pagesTotal: pageCount,
       fieldsFound: detectPsychologistEvidence(embedded) } };
-    return { text: embedded, ocr: { status: "not_needed" } };
+    return { text: embedded, ...embeddedLayout(), ocr: { status: "not_needed" } };
   }
 
   if (running) return { text: embedded, ocr: { status: "busy" } };
   running = true;
   let dir;
   const pageTexts = [];
+  const layoutPages = [];
+  let layoutLength=0, layoutOmitted=false;
   let stage = "initializing";
   const deadline = Date.now() + (chunk ? CHUNK_TIMEOUT_MS : smart ? SMART_TOTAL_TIMEOUT_MS : extended ? EXTENDED_TOTAL_TIMEOUT_MS : Number.POSITIVE_INFINITY);
   const remainingTimeout = () => {
@@ -159,6 +169,11 @@ export async function ocrPdfIfNeeded(buffer, { text = "", pages = null, mode = "
       ], { timeoutMs: remainingTimeout() });
       const normalized = extracted.replace(/\s+/g, " ").trim();
       pageTexts.push(normalized);
+      if (includeLayout === true && !layoutOmitted) {
+        layoutLength += extracted.length + 2;
+        if (layoutLength > MAX_TEXT) { layoutOmitted=true; layoutPages.length=0; }
+        else layoutPages.push(extracted.trim());
+      }
       if (pageTexts.join(" ").length > MAX_TEXT) throw new Error("ocr_text_limit");
       await rm(image, { force: true });
       if (smart && i < pageCount &&
@@ -172,7 +187,7 @@ export async function ocrPdfIfNeeded(buffer, { text = "", pages = null, mode = "
       // A successfully rendered and OCR'd page may have little/no text.
       // Return deterministic pagination metadata; caller persists each chunk.
       const endPage = Math.min(pageCount,startPage + pageLimit - 1);
-      return {text:recognized,ocr:{
+      return {text:recognized,...(!layoutOmitted ? layoutFields(layoutPages.join("\n\n"),recognized) : {}),ocr:{
         status:"chunk_completed",quality:highQuality?"high":"standard",complete:endPage===pageCount,
         pagesTotal:pageCount,startPage,endPage,pagesProcessed:pageTexts.length,
         fieldsFound:detectPsychologistEvidence(recognized),
@@ -186,6 +201,8 @@ export async function ocrPdfIfNeeded(buffer, { text = "", pages = null, mode = "
     if (merged.length > MAX_TEXT) throw new Error("ocr_text_limit");
     return {
       text: merged,
+      // Do not supply a mixed embedded/OCR layout or partial discovery.
+      ...(!layoutOmitted && !earlyStopped && embedded.length < 40 ? layoutFields(layoutPages.join("\n\n"),merged) : {}),
       ocr: smart
         ? { status: earlyStopped ? "discovery_partial_evidence" : "discovery_complete",
             complete: !earlyStopped, pagesTotal: pageCount, pagesProcessed: pageTexts.length,
