@@ -26,6 +26,14 @@ test("Roma6 bridge rejects unauthorized, unverified paths and pagination without
     assert.ok(ready,"test service starts");
     const post=(body,key=secret)=>fetch(base+"/lazio-hospital-html",{method:"POST",headers:{"Content-Type":"application/json","x-psigo-secret":key},body:JSON.stringify(body)});
     assert.equal((await post({source:"roma6",page:1},"bad")).status,401);
+    const sigmaPost=(body,key=secret)=>fetch(base+"/sigma-training-html",{method:"POST",headers:{"Content-Type":"application/json","x-psigo-secret":key},body:JSON.stringify(body)});
+    assert.equal((await sigmaPost({provider:"ats_pavia"},"bad")).status,401);
+    for(const body of [{provider:"ats_pavia",url:"https://evil.invalid"},{provider:"ats_pavia",courseId:"202603000000097",edition:"001"},{provider:"unknown"}]){
+      const response=await sigmaPost(body);
+      assert.equal(response.status,400);
+      assert.equal((await response.json()).ok,false);
+    }
+
     for(const body of [{source:"roma6",page:2},{source:"roma6",detailPath:"/private"},{source:"roma6",detailPath:"//example.com"},{source:"roma6",page:1,url:"https://example.com"},{source:"unknown",page:1}]){
       const response=await post(body);
       assert.equal(response.status,400,JSON.stringify(body));

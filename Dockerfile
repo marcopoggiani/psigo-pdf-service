@@ -10,7 +10,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.js ocr.mjs image-ocr.mjs organizer-pdf.mjs safe-pdf-fetch.mjs lazio-extractor-html.mjs ./
+COPY server.js ocr.mjs image-ocr.mjs organizer-pdf.mjs safe-pdf-fetch.mjs lazio-extractor-html.mjs sigma-training-html.mjs ./
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

@@ -2,6 +2,7 @@ import { fetchOfficialImage, recognizeImage } from "./image-ocr.mjs";
 import { downloadOfficialOrganizerPdf } from "./organizer-pdf.mjs";
 import { fetchPublicPdf } from "./safe-pdf-fetch.mjs";
 import {resolveLazioExtractor,fetchLazioExtractor} from "./lazio-extractor-html.mjs";
+import {resolveSigmaTraining,fetchSigmaTraining} from "./sigma-training-html.mjs";
 import express from "express";
 import pdf from "pdf-parse";
 import fetch from "node-fetch";
@@ -444,6 +445,19 @@ app.post("/frosinone-html", async (req, res) => {
   }
 });
 
+
+// Public training acquisition, fixed source/provider only; global POST auth applies.
+app.post("/sigma-training-html",async(req,res)=>{
+ let route;
+ try{route=resolveSigmaTraining(req.body);}
+ catch{return res.status(400).json({ok:false,error:"invalid_sigma_training_request"});}
+ try{return res.json(await fetchSigmaTraining(route,fetch));}
+ catch(e){
+  const code=String(e?.code||e?.cause?.code||e?.message||"UNKNOWN").replace(/[^A-Za-z0-9_]/g,"_").slice(0,80);
+  console.error("[psigo-sigma-training-html]",route.provider,route.kind,code);
+  return res.status(502).json({ok:false,error:"official_fetch_failed",upstreamCode:code});
+ }
+});
 
 // Read-only fixed official source acquisition; global POST authentication applies.
 app.post("/lazio-extractor-html",async(req,res)=>{
