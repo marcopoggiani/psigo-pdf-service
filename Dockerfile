@@ -5,8 +5,8 @@ ENV NODE_ENV=production \
     OMP_THREAD_LIMIT=1
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       poppler-utils tesseract-ocr tesseract-ocr-ita tesseract-ocr-eng ca-certificates antiword python3 \
-    && test -x /usr/bin/antiword && test -r /usr/share/antiword/UTF-8.txt \
+       poppler-utils tesseract-ocr tesseract-ocr-ita tesseract-ocr-eng ca-certificates antiword catdoc python3 \
+    && test -x /usr/bin/antiword && test -x /usr/bin/catdoc && test -r /usr/share/antiword/UTF-8.txt \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
