@@ -89,22 +89,26 @@ def docx(path):
         return text
 
 def doc(path):
-    # antiword is a text converter, not Office. Supply fixed flags and no shell;
-    # explicitly exclude hidden/deleted text, keep each paragraph on its own line.
-    outfile = path.parent / "legacy-output.txt"
-    with outfile.open("xb") as out:
-        result = subprocess.run(
-            ["/usr/bin/antiword", "-t", "-w", "0", "-m", "UTF-8.txt", str(path)],
-            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, timeout=8,
-            env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","LC_ALL":"C.UTF-8","HOME":str(path.parent),"ANTIWORDHOME":"/usr/share/antiword"},
-            cwd=path.parent, check=False,
-        )
-    if result.returncode != 0:
+    # Fixed text-only executables; fall back only on antiword's specific
+    # documented small-stream limitation, not on arbitrary malformed files.
+    env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","LC_ALL":"C.UTF-8","HOME":str(path.parent),"ANTIWORDHOME":"/usr/share/antiword"}
+    def convert(command, stem):
+        output=path.parent / (stem+".txt")
+        errors=path.parent / (stem+".err")
+        with output.open("xb") as out, errors.open("xb") as err:
+            result=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=out,stderr=err,
+                                  timeout=6,env=env,cwd=path.parent,check=False)
+        return result.returncode,output.read_bytes(),errors.read_bytes()[:4096]
+    code,raw,err=convert(["/usr/bin/antiword","-t","-w","0","-m","UTF-8.txt",str(path)],"legacy-output")
+    if code != 0:
+        if b"text stream of this file is too small to handle" not in err:
+            raise ValueError("legacy conversion failed")
+        code,raw,_=convert(["/usr/bin/catdoc","-a","-w","-d","utf-8",str(path)],"legacy-short-output")
+        if code != 0:
+            raise ValueError("legacy conversion failed")
+    text=raw.decode("utf-8",errors="strict").replace("\\x1c","\\t").replace("\\x1e","\\n").replace("\\x0c","\\n").strip()
+    if not text or any(ord(c)<32 and c not in "\\n\\r\\t" for c in text) or len(text)>MAX_TEXT:
         raise ValueError("legacy conversion failed")
-    raw = outfile.read_bytes()
-    text = raw.decode("utf-8", errors="strict").strip()
-    if len(text) > MAX_TEXT:
-        raise ValueError("text limit")
     return text
 
 def main():
