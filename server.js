@@ -1,6 +1,7 @@
 import { fetchOfficialImage, recognizeImage } from "./image-ocr.mjs";
 import { downloadOfficialOrganizerPdf } from "./organizer-pdf.mjs";
 import { fetchPublicPdf } from "./safe-pdf-fetch.mjs";
+import { parseWordRequest } from "./word-document.mjs";
 import {resolveLazioExtractor,fetchLazioExtractor} from "./lazio-extractor-html.mjs";
 import {resolveSigmaTraining,fetchSigmaTraining} from "./sigma-training-html.mjs";
 import express from "express";
@@ -41,7 +42,25 @@ app.use(express.json({ limit: "10mb" }));
  * GET /  → per testare che il servizio risponde
  */
 app.get("/", (_req, res) => {
-  res.json({ ok: true, service: "PsiGo PDF Service", imageOcr: "official-raster-node22-v2", imageFormats: ["jpeg","png","webp","gif","bmp","tiff"], frosinoneBridge: "verified-aia-v1", hospitalBridge: "fixed-official-v1", organizerEcmStrict: "dns-pinned-v1", networkGuard: "public-dns-pinned-v1" });
+  res.json({ ok: true, service: "PsiGo PDF Service", imageOcr: "official-raster-node22-v2", imageFormats: ["jpeg","png","webp","gif","bmp","tiff"], frosinoneBridge: "verified-aia-v1", hospitalBridge: "fixed-official-v1", organizerEcmStrict: "dns-pinned-v1", networkGuard: "public-dns-pinned-v1", wordDocument: "word-text-v1", wordFormats: ["doc","docx"] });
+});
+
+// Separate authenticated Word path: never change the PDF/OCR contract.
+// One bounded extraction at a time on the existing small Render instance.
+let wordBusy = false;
+app.post("/parse-document", async (req, res) => {
+  if(wordBusy)return res.status(429).json({ok:false,error:"word_parser_busy"});
+  wordBusy=true;
+  try {
+    return res.json(await parseWordRequest(req.body,{fetchImpl:fetch}));
+  } catch(e) {
+    const code=String(e?.message||"");
+    const invalid=/^(invalid_document_request|invalid_document_url|invalid_inline_document|unsafe_pdf_url|unsafe_pdf_redirect|pdf_dns_not_public|pdf_redirect_limit)$/.test(code);
+    const unsupported=/^(word_extraction_failed|unsupported_document_format)$/.test(code);
+    const safe=invalid||unsupported||code==="document_fetch_failed"?code:"document_fetch_failed";
+    console.error("[psigo-word-service]",safe);
+    return res.status(invalid?400:unsupported?422:502).json({ok:false,error:safe});
+  } finally { wordBusy=false; }
 });
 
 function isHttpUrl(value) {
