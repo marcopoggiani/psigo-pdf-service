@@ -125,6 +125,8 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        # Never echo document contents, paths, or exception details.
+    except Exception as exc:
+        # Emit a bounded stage only; never document content or paths.
+        safe = str(exc) if isinstance(exc, ValueError) and str(exc) in ('legacy conversion failed','empty text','text limit') else type(exc).__name__
+        sys.stderr.write('word_extract_stage:'+safe+'\\n')
         sys.exit(2)
