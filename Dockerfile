@@ -5,12 +5,13 @@ ENV NODE_ENV=production \
     OMP_THREAD_LIMIT=1
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       poppler-utils tesseract-ocr tesseract-ocr-ita tesseract-ocr-eng ca-certificates \
+       poppler-utils tesseract-ocr tesseract-ocr-ita tesseract-ocr-eng ca-certificates antiword python3 \
+    && test -x /usr/bin/antiword && test -r /usr/share/antiword/UTF-8.txt \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.js ocr.mjs image-ocr.mjs organizer-pdf.mjs safe-pdf-fetch.mjs lazio-extractor-html.mjs sigma-training-html.mjs ./
+COPY server.js ocr.mjs image-ocr.mjs organizer-pdf.mjs safe-pdf-fetch.mjs lazio-extractor-html.mjs sigma-training-html.mjs word-document.mjs document-text.py ./
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
