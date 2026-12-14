@@ -106,8 +106,8 @@ def doc(path):
         code,raw,_=convert(["/usr/bin/catdoc","-a","-w","-d","utf-8",str(path)],"legacy-short-output")
         if code != 0:
             raise ValueError("legacy conversion failed")
-    text=raw.decode("utf-8",errors="strict").replace("\\x1c","\\t").replace("\\x1e","\\n").replace("\\x0c","\\n").strip()
-    if not text or any(ord(c)<32 and c not in "\\n\\r\\t" for c in text) or len(text)>MAX_TEXT:
+    text=raw.decode("utf-8",errors="strict").replace("\x1c","\t").replace("\x1e","\n").replace("\x0c","\n").strip()
+    if not text or any(ord(c)<32 and c not in "\n\r\t" for c in text) or len(text)>MAX_TEXT:
         raise ValueError("legacy conversion failed")
     return text
 
@@ -132,5 +132,5 @@ if __name__ == "__main__":
     except Exception as exc:
         # Emit a bounded stage only; never document content or paths.
         safe = str(exc) if isinstance(exc, ValueError) and str(exc) in ('legacy conversion failed','empty text','text limit') else type(exc).__name__
-        sys.stderr.write('word_extract_stage:'+safe+'\\n')
+        sys.stderr.write('word_extract_stage:'+safe+'\n')
         sys.exit(2)
